@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-label="toonel-rs: a local proxy that sends each connection out through the country you choose">
+<rect width="1280" height="380" rx="14" fill="#f3f5f2"/>
+<text x="56" y="132" font-size="76" font-weight="800" letter-spacing="-2" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">toonel-rs</text>
+<text x="58" y="184" font-size="24" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">One local proxy. Many exits.</text>
+<text x="58" y="218" font-size="24" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">You pick the country per connection.</text>
+<text x="58" y="276" font-size="17" fill="#5b6878" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">SOCKS5 and HTTP on one port. Tor, SSH, WARP and free proxy lists.</text>
+<text x="58" y="304" font-size="17" fill="#5b6878" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Health checks, automatic failover, no dependencies. Written in Rust.</text>
+<g transform="translate(420 38) scale(0.99)">
+<path d="M110 170H292" stroke="#8a95a3" stroke-width="10" stroke-linecap="round" fill="none"/>
+<path d="M300 80H800" stroke="#6d3fd6" stroke-width="10" stroke-linecap="round" fill="none"/>
+<path d="M300 140H800" stroke="#d4531a" stroke-width="10" stroke-linecap="round" fill="none"/>
+<path d="M300 200H800" stroke="#0b8c68" stroke-width="10" stroke-linecap="round" fill="none"/>
+<path d="M300 260H800" stroke="#b97d00" stroke-width="10" stroke-linecap="round" fill="none"/>
+<rect x="288" y="58" width="24" height="224" rx="12" fill="#f3f5f2" stroke="#17212b" stroke-width="4"/>
+<text x="300" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">toonel-rs</text>
+<circle cx="110" cy="170" r="10" fill="#f3f5f2" stroke="#8a95a3" stroke-width="5"/>
+<text x="110" y="204" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Your apps</text>
+<circle cx="430" cy="80" r="8" fill="#f3f5f2" stroke="#6d3fd6" stroke-width="4"/><text x="430" y="64" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Germany</text>
+<circle cx="570" cy="80" r="8" fill="#f3f5f2" stroke="#6d3fd6" stroke-width="4"/><text x="570" y="64" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Netherlands</text>
+<circle cx="710" cy="80" r="8" fill="#f3f5f2" stroke="#6d3fd6" stroke-width="4"/><text x="710" y="64" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Sweden</text>
+<circle cx="430" cy="140" r="8" fill="#f3f5f2" stroke="#d4531a" stroke-width="4"/><text x="430" y="124" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Cloudflare WARP</text>
+<circle cx="430" cy="200" r="8" fill="#f3f5f2" stroke="#0b8c68" stroke-width="4"/><text x="430" y="226" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Your server, Frankfurt</text>
+<circle cx="660" cy="200" r="8" fill="#f3f5f2" stroke="#0b8c68" stroke-width="4"/><text x="660" y="226" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Your server, Singapore</text>
+<circle cx="430" cy="260" r="8" fill="#f3f5f2" stroke="#b97d00" stroke-width="4"/><text x="430" y="286" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">United States</text>
+<circle cx="600" cy="260" r="8" fill="#f3f5f2" stroke="#b97d00" stroke-width="4"/><text x="600" y="286" text-anchor="middle" font-size="14" fill="#17212b" font-family="Helvetica Neue, Arial Nova, Segoe UI, Arial, sans-serif">Mixed countries</text>
+</g></svg>

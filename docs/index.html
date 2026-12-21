@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toonel-rs: choose where your traffic comes out</title>
+<meta name="description" content="toonel-rs is a local SOCKS5 and HTTP proxy that sends each connection out through the country you choose, using Tor, your own SSH servers, Cloudflare WARP or verified free proxies. Written in Rust, no dependencies, MIT licensed.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="toonel-rs: choose where your traffic comes out">
+<meta property="og:description" content="One local proxy, many exits. Pick the country per connection. Tor, SSH, WARP and verified free proxies, with automatic failover.">
+<meta property="og:image" content="https://nissay87.github.io/toonel-rs/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>
+/* Set the theme before first paint so there is no flash. */
+(function () {
+  try {
+    var t = localStorage.getItem("toonel-theme");
+    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<style>
+:root {
+  --font: "Helvetica Neue", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Arial Nova", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
+  --bg: #f3f5f2; --panel: #ffffff; --edge: #cfd6d0; --ink: #17212b; --muted: #566373;
+  --code: #e8ece8; --link: #0b62a8;
+  --tor: #6d3fd6; --ssh: #0b8c68; --free: #b97d00; --warp: #d4531a; --base: #8a95a3;
+  --warn-bg: #fff4d6; --warn-edge: #b97d00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101a2c; --panel: #17233a; --edge: #2a3a58; --ink: #e8edf5; --muted: #93a3bd;
+    --code: #0b1322; --link: #8dbcff;
+    --tor: #9b7bff; --ssh: #22c9a0; --free: #f5b83a; --warp: #ff8a4c; --base: #6f7f99;
+    --warn-bg: #2c2410; --warn-edge: #f5b83a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101a2c; --panel: #17233a; --edge: #2a3a58; --ink: #e8edf5; --muted: #93a3bd;
+  --code: #0b1322; --link: #8dbcff;
+  --tor: #9b7bff; --ssh: #22c9a0; --free: #f5b83a; --warp: #ff8a4c; --base: #6f7f99;
+  --warn-bg: #2c2410; --warn-edge: #f5b83a;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 3px; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: .5rem .9rem; border-radius: 6px; z-index: 50; }
+.skip:focus { left: 8px; }
+
+/* top bar */
+.bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--edge); }
+.bar-in { max-width: 1180px; margin: 0 auto; padding: .7rem 28px; display: flex; align-items: center; gap: 1.2rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
+.brand svg { width: 28px; height: 28px; border-radius: 7px; }
+.bar-links { margin-left: auto; display: flex; align-items: center; gap: 1.1rem; font-size: .95rem; }
+.bar-links a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.bar-links a:hover { text-decoration: underline; }
+.theme { font: inherit; font-weight: 600; font-size: .9rem; color: var(--ink); background: transparent; border: 1.5px solid var(--ink); border-radius: 999px; padding: .3rem .85rem; cursor: pointer; }
+.theme:hover { background: var(--ink); color: var(--bg); }
+.topnav { display: none; overflow-x: auto; white-space: nowrap; border-top: 1px solid var(--edge); }
+.topnav a { display: inline-block; padding: .55rem .9rem; color: var(--ink); text-decoration: none; font-weight: 600; font-size: .92rem; }
+
+/* page grid with the route rail */
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; }
+.rail { position: sticky; top: 92px; align-self: start; padding-top: 5rem; }
+.rail ol { list-style: none; margin: 0; padding: 0 0 0 26px; position: relative; }
+.rail ol::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: 12px; width: 6px; border-radius: 3px; background: var(--base); opacity: .55; }
+.rail li { position: relative; }
+.rail a { display: block; padding: .38rem 0; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .96rem; }
+.rail a::before { content: ""; position: absolute; left: -26px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--bg); border: 3px solid var(--base); }
+.rail a:hover { color: var(--ink); }
+.rail a.here { color: var(--ink); font-weight: 800; }
+.rail a.here::before { background: var(--ink); border-color: var(--ink); }
+.rail a.here::after { content: "You are here"; position: absolute; left: -9999px; }
+
+main { padding-bottom: 6rem; min-width: 0; }
+section { padding-top: 5.5rem; scroll-margin-top: 54px; }
+section:first-child { padding-top: 4.5rem; }
+h1, h2, h3 { line-height: 1.08; letter-spacing: -.03em; margin: 0; }
+h1 { font-size: clamp(2.7rem, 6.2vw, 4.7rem); font-weight: 800; max-width: 13ch; }
+h2 { font-size: clamp(1.9rem, 3.6vw, 2.6rem); font-weight: 800; margin-bottom: 1rem; }
+h3 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; }
+p { margin: 0 0 1rem; max-width: 66ch; }
+.lead { font-size: 1.28rem; line-height: 1.55; max-width: 58ch; margin: 1.4rem 0 1.8rem; }
+.muted { color: var(--muted); }
+code, kbd { font-family: var(--mono); font-size: .9em; background: var(--code); padding: .12em .4em; border-radius: 4px; }
+pre { position: relative; margin: 0 0 1.2rem; background: var(--code); border-radius: 4px; padding: 1rem 1.1rem; overflow-x: auto; font: 400 .9rem/1.6 var(--mono); border-left: 5px solid var(--base); max-width: 100%; }
+pre[data-copy] { padding-right: 5rem; }
+pre code { background: none; padding: 0; font-size: inherit; }
+.copy { position: absolute; top: .45rem; right: .5rem; font: 600 .78rem var(--font); background: var(--panel); color: var(--ink); border: 1px solid var(--edge); border-radius: 5px; padding: .22rem .6rem; cursor: pointer; }
+.copy:hover { border-color: var(--ink); }
+
+.btns { display: flex; flex-wrap: wrap; gap: .8rem; }
+.btn { display: inline-block; font: 700 1rem var(--font); text-decoration: none; padding: .8rem 1.3rem; border-radius: 6px; border: 2px solid var(--ink); }
+.btn.primary { background: var(--ink); color: var(--bg); }
+.btn.primary:hover { filter: brightness(1.15); }
+.btn.ghost { color: var(--ink); background: transparent; }
+.btn.ghost:hover { background: var(--ink); color: var(--bg); }
+
+/* route map */
+.map { margin: 3rem 0 0; overflow-x: auto; }
+.map-hint { display: none; margin: .4rem 0 0; font-size: .9rem; color: var(--muted); }
+.map svg { display: block; width: 100%; min-width: 700px; height: auto; }
+.map text { font-family: var(--font); fill: var(--ink); font-size: 14px; }
+.map .hub-label { font-weight: 800; font-size: 18px; }
+.map .rail-line { fill: none; stroke-width: 10; stroke-linecap: round; }
+.map .st circle { fill: var(--bg); stroke-width: 4; transition: transform .25s; transform-box: fill-box; transform-origin: center; }
+.map .st.on circle { transform: scale(1.6); }
+.map .st.on text { font-weight: 800; }
+.pulse { transform-box: fill-box; opacity: 0; animation: run 6s linear infinite; }
+@keyframes run { 0% { transform: translateX(0); opacity: 0; } 8% { opacity: .95; } 92% { opacity: .95; } 100% { transform: translateX(470px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: 0; } }
+
+/* command builder */
+.try { margin-top: 2.2rem; border-top: 3px solid var(--ink); padding-top: 1.1rem; }
+.try h2 { font-size: 1.3rem; margin-bottom: .7rem; letter-spacing: -.02em; }
+.picks { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .9rem; }
+.picks button { font: 700 .95rem var(--font); color: var(--ink); background: transparent; border: 2px solid var(--ink); border-radius: 999px; padding: .35rem 1rem; cursor: pointer; }
+.picks button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* features: ruled definition list, not cards */
+dl.feat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3rem; margin: 2rem 0 0; }
+dl.feat div { border-top: 2px solid var(--ink); padding: 1rem 0 1.6rem; }
+dl.feat dt { font-weight: 800; font-size: 1.12rem; letter-spacing: -.01em; margin-bottom: .35rem; }
+dl.feat dd { margin: 0; color: var(--muted); }
+dl.feat dd code { color: var(--ink); }
+
+/* exits: a legend of lines */
+.lines { margin-top: 2rem; border-top: 2px solid var(--ink); }
+.line { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 1.1rem; padding: 1.3rem 0; border-bottom: 1px solid var(--edge); }
+.swatch { width: 14px; border-radius: 999px; background: var(--c); }
+.line h3 { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: baseline; margin-bottom: .3rem; }
+.tag { font-weight: 600; font-size: .85rem; color: var(--muted); border: 1.5px solid var(--edge); border-radius: 999px; padding: .05rem .65rem; }
+.tag.trusted { border-color: var(--ssh); color: var(--ink); }
+.tag.risky { border-color: var(--free); color: var(--ink); }
+.line p { margin-bottom: .5rem; }
+.line details { margin-top: .4rem; }
+summary { cursor: pointer; font-weight: 700; }
+.line pre { margin-top: .7rem; }
+
+.callout { background: var(--warn-bg); border-left: 5px solid var(--warn-edge); border-radius: 4px; padding: .9rem 1.1rem; margin: 1.4rem 0; max-width: 70ch; }
+.callout p:last-child { margin-bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 1.2rem 0 1.6rem; font-size: .98rem; }
+th, td { text-align: left; padding: .65rem .8rem .65rem 0; border-bottom: 1px solid var(--edge); vertical-align: top; }
+th { font-weight: 800; border-bottom: 2px solid var(--ink); }
+td:first-child { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+
+/* download rows */
+.dl { border-top: 2px solid var(--ink); margin: 1.6rem 0 1rem; }
+.dl-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: 1.1rem 0; border-bottom: 1px solid var(--edge); }
+.dl-row strong { font-size: 1.1rem; }
+.dl-row span { color: var(--muted); }
+
+/* tabs and steps */
+.tabs { display: flex; gap: .4rem; margin: 1.6rem 0 0; border-bottom: 2px solid var(--ink); }
+.tabs button { font: 700 1rem var(--font); color: var(--ink); background: transparent; border: 2px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; padding: .6rem 1.2rem; cursor: pointer; margin-bottom: -2px; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.panel { padding-top: 1.6rem; }
+.panel[hidden] { display: none; }
+ol.steps { list-style: none; margin: 0; padding: 0 0 0 3.2rem; position: relative; counter-reset: s; }
+ol.steps::before { content: ""; position: absolute; left: 13px; top: 14px; bottom: 14px; width: 6px; border-radius: 3px; background: var(--ssh); opacity: .7; }
+ol.steps > li { position: relative; padding-bottom: 1.6rem; counter-increment: s; }
+ol.steps > li::before { content: counter(s); position: absolute; left: -3.2rem; top: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--bg); border: 4px solid var(--ssh); display: grid; place-items: center; font-weight: 800; font-size: .9rem; }
+ol.steps h3 { margin-bottom: .3rem; }
+
+details.q { border-bottom: 1px solid var(--edge); padding: .9rem 0; }
+details.q:first-of-type { border-top: 2px solid var(--ink); }
+details.q summary { font-size: 1.02rem; }
+details.q summary code { font-weight: 600; }
+details.q > :not(summary) { margin-top: .7rem; }
+
+footer { border-top: 2px solid var(--ink); margin-top: 6rem; padding-top: 1.6rem; color: var(--muted); font-size: .95rem; }
+footer p { max-width: 80ch; }
+
+@media (max-width: 1060px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); }
+  .rail { display: none; }
+  .topnav { display: block; }
+  dl.feat { grid-template-columns: minmax(0, 1fr); }
+  .dl-row { grid-template-columns: 1fr; gap: .4rem; }
+  section { padding-top: 4rem; }
+  .map-hint { display: block; }
+}
+@media (max-width: 560px) {
+  .wrap, .bar-in { padding-left: 18px; padding-right: 18px; }
+  .bar-links .hide-s { display: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#top" aria-label="toonel-rs home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#101a2c"/><path d="M10 32H26" stroke="#6f7f99" stroke-width="6" stroke-linecap="round"/><rect x="26" y="10" width="8" height="44" rx="4" fill="#101a2c" stroke="#e8edf5" stroke-width="3"/><path d="M34 18H56" stroke="#9b7bff" stroke-width="6" stroke-linecap="round"/><path d="M34 32H56" stroke="#22c9a0" stroke-width="6" stroke-linecap="round"/><path d="M34 46H56" stroke="#f5b83a" stroke-width="6" stroke-linecap="round"/></svg>
+      toonel-rs
+    </a>
+    <nav class="bar-links" aria-label="Main">
+      <a class="hide-s" href="https://github.com/nissay87/toonel-rs/releases/latest">Download</a>
+      <a href="https://github.com/nissay87/toonel-rs">GitHub</a>
+      <button class="theme" id="theme" type="button" aria-label="Switch between light and dark theme">Theme</button>
+    </nav>
+  </div>
+  <nav class="topnav" aria-label="Sections">
+    <a href="#features">Features</a><a href="#exits">Exits</a><a href="#locations">Locations</a><a href="#download">Download</a><a href="#source">Run from source</a><a href="#config">Configuration</a><a href="#trouble">Troubleshooting</a><a href="#safety">Safety</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <nav class="rail" aria-label="Page sections">
+    <ol>
+      <li><a href="#top" data-s="top">Overview</a></li>
+      <li><a href="#features" data-s="features">Features</a></li>
+      <li><a href="#exits" data-s="exits">Exits</a></li>
+      <li><a href="#locations" data-s="locations">Locations</a></li>
+      <li><a href="#download" data-s="download">Download</a></li>
+      <li><a href="#source" data-s="source">Run from source</a></li>
+      <li><a href="#config" data-s="config">Configuration</a></li>
+      <li><a href="#trouble" data-s="trouble">Troubleshooting</a></li>
+      <li><a href="#safety" data-s="safety">Safety</a></li>
+    </ol>
+  </nav>
+
+  <main id="main">
+
+    <section id="top">
+      <h1>Choose where your traffic comes out.</h1>
+      <p class="lead">toonel-rs runs one proxy on your computer and sends every connection out through the country you ask for. The exit can be Tor, a server of your own, Cloudflare WARP or a verified free proxy, and it moves to another exit when one fails.</p>
+      <div class="btns">
+        <a class="btn primary" href="#download">Download for your system</a>
+        <a class="btn ghost" href="https://github.com/nissay87/toonel-rs">View on GitHub</a>
+      </div>
+
+      <div class="map" role="img" aria-label="Route map: your apps connect to toonel-rs, which has lines to Tor exits in Germany, the Netherlands and Sweden, to Cloudflare WARP, to your own servers in Frankfurt and Singapore, and to free proxies in the United States and mixed countries.">
+        <svg viewBox="0 0 860 330" aria-hidden="true">
+          <path class="rail-line" d="M110 170H292" stroke="var(--base)"/>
+          <path class="rail-line" d="M300 80H800" stroke="var(--tor)"/>
+          <path class="rail-line" d="M300 140H800" stroke="var(--warp)"/>
+          <path class="rail-line" d="M300 200H800" stroke="var(--ssh)"/>
+          <path class="rail-line" d="M300 260H800" stroke="var(--free)"/>
+          <circle class="pulse" cx="312" cy="80" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" style="animation-delay:0s"/>
+          <circle class="pulse" cx="312" cy="140" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" style="animation-delay:1.7s;animation-duration:7s"/>
+          <circle class="pulse" cx="312" cy="200" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" style="animation-delay:3.1s;animation-duration:5.5s"/>
+          <circle class="pulse" cx="312" cy="260" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" style="animation-delay:4.4s;animation-duration:8s"/>
+          <rect x="288" y="58" width="24" height="224" rx="12" fill="var(--bg)" stroke="var(--ink)" stroke-width="4"/>
+          <text class="hub-label" x="300" y="38" text-anchor="middle">toonel-rs</text>
+          <g class="st"><circle cx="110" cy="170" r="10" stroke="var(--base)" style="stroke-width:5"/><text x="110" y="204" text-anchor="middle">Your apps</text></g>
+
+          <g class="st" data-loc="DE"><circle cx="430" cy="80" r="8" stroke="var(--tor)"/><text x="430" y="64" text-anchor="middle">Germany</text></g>
+          <g class="st" data-loc="NL"><circle cx="570" cy="80" r="8" stroke="var(--tor)"/><text x="570" y="64" text-anchor="middle">Netherlands</text></g>
+          <g class="st" data-loc="SE"><circle cx="710" cy="80" r="8" stroke="var(--tor)"/><text x="710" y="64" text-anchor="middle">Sweden</text></g>
+          <g class="st" data-loc="WARP"><circle cx="430" cy="140" r="8" stroke="var(--warp)"/><text x="430" y="124" text-anchor="middle">Cloudflare WARP</text></g>
+          <g class="st" data-loc="DE"><circle cx="430" cy="200" r="8" stroke="var(--ssh)"/><text x="430" y="226" text-anchor="middle">Your server, Frankfurt</text></g>
+          <g class="st" data-loc="SG"><circle cx="660" cy="200" r="8" stroke="var(--ssh)"/><text x="660" y="226" text-anchor="middle">Your server, Singapore</text></g>
+          <g class="st" data-loc="US"><circle cx="430" cy="260" r="8" stroke="var(--free)"/><text x="430" y="286" text-anchor="middle">United States</text></g>
+          <g class="st" data-loc="MIX"><circle cx="600" cy="260" r="8" stroke="var(--free)"/><text x="600" y="286" text-anchor="middle">Mixed countries</text></g>
+        </svg>
+      </div>
+      <p class="map-hint">Swipe sideways to see the whole map.</p>
+
+      <div class="try">
+        <h2>Pick a country, get the command</h2>
+        <div class="picks" id="picks" role="group" aria-label="Exit country">
+          <button type="button" data-loc="" aria-pressed="true">Fastest available</button>
+          <button type="button" data-loc="de" aria-pressed="false">Germany</button>
+          <button type="button" data-loc="nl" aria-pressed="false">Netherlands</button>
+          <button type="button" data-loc="se" aria-pressed="false">Sweden</button>
+          <button type="button" data-loc="us" aria-pressed="false">United States</button>
+          <button type="button" data-loc="sg" aria-pressed="false">Singapore</button>
+        </div>
+        <pre data-copy><code id="cmd">curl -x socks5h://127.0.0.1:1080 https://ifconfig.me</code></pre>
+        <p class="muted">The user name is the country and the password is ignored. This is an example command: it works once toonel-rs is running and has an exit in that country.</p>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>What it does</h2>
+      <p>One small program replaces a stack of separate tools. It is the local side of the old Toonel.net client, rebuilt in Rust, with exits that exist today.</p>
+      <dl class="feat">
+        <div><dt>SOCKS5 and HTTP on one port</dt><dd>Browsers, curl, git and most apps connect to <code>127.0.0.1:1080</code>. The first byte of each connection tells toonel-rs which protocol the client speaks.</dd></div>
+        <div><dt>Country per connection</dt><dd>Put the country in the proxy user name, for example <code>de</code> or <code>loc-nl</code>. Or set a default in the config, or with one click on the status page.</dd></div>
+        <div><dt>Failover that you do not have to manage</dt><dd>If an exit fails, the next one is tried, up to four per connection. An exit is marked down after two failures in a row and returns by itself when its health check passes.</dd></div>
+        <div><dt>Free proxies that are checked first</dt><dd>It downloads public proxy lists, fetches a real page through each candidate, keeps the fastest few and replaces the ones that die. Liars and dead proxies are rejected.</dd></div>
+        <div><dt>Your own exits come first</dt><dd>Free public proxies are only used after your own upstreams. They never get mixed in by accident.</dd></div>
+        <div><dt>Tor and SSH, managed for you</dt><dd>It starts <code>tor</code> with a pinned exit country, or <code>ssh -N -D</code> to your server, restarts them with back-off if they die and stops them when you press Ctrl+C.</dd></div>
+        <div><dt>Port mappings</dt><dd>The classic Toonel table lives on: forward a local port to <code>host:port</code> through the location you choose.</dd></div>
+        <div><dt>A status page that shows the truth</dt><dd>Every upstream with its real destination address, latency, traffic and last error, at <code>http://127.0.0.1:7999/</code>. The same data is available as JSON.</dd></div>
+        <div><dt>Safe defaults</dt><dd>Listens on loopback only and warns if you change that. DNS is resolved at the exit. The status page refuses foreign Host headers and cross-site form posts.</dd></div>
+        <div><dt>No dependencies</dt><dd>Only the Rust standard library, about 2,300 lines of code. It builds in under a minute and the whole source is readable in an afternoon.</dd></div>
+        <div><dt>Windows, macOS and Linux</dt><dd>Release binaries for all three are built by GitHub Actions. You can also build from source with three commands.</dd></div>
+        <div><dt>Tested</dt><dd>Unit tests plus end-to-end tests that run the real proxy against fake SOCKS5 locations. They need no internet, Tor or SSH.</dd></div>
+      </dl>
+    </section>
+
+    <section id="exits">
+      <h2>Where traffic can come out</h2>
+      <p>Each exit is an upstream with a location label. The colour of a line on the map above is its kind. Mix as many as you like.</p>
+      <div class="lines">
+
+        <div class="line" style="--c:var(--tor)"><span class="swatch"></span><div>
+          <h3>Tor, pinned to a country <span class="tag trusted">no server needed</span></h3>
+          <p>Starts a private <code>tor</code> process with <code>ExitNodes {de}</code> and strict mode. Needs the <code>tor</code> program installed. The first start takes a minute, and countries with few exit relays can fail.</p>
+          <details><summary>Config</summary><pre data-copy><code>[[upstream]]
+name = "tor-de"
+kind = "tor"
+location = "DE"</code></pre></details>
+        </div></div>
+
+        <div class="line" style="--c:var(--ssh)"><span class="swatch"></span><div>
+          <h3>Your own server over SSH <span class="tag trusted">most reliable</span></h3>
+          <p>Any cheap VPS in the region you want. toonel-rs runs <code>ssh -N -D</code> for you with keep-alives and key-only login, and reconnects if the link drops.</p>
+          <details><summary>Config</summary><pre data-copy><code>[[upstream]]
+name = "vps-fra"
+kind = "ssh"
+location = "DE"
+host = "tunnel@fra.vps.example.net"
+identity = "~/.ssh/id_ed25519"</code></pre></details>
+        </div></div>
+
+        <div class="line" style="--c:var(--warp)"><span class="swatch"></span><div>
+          <h3>Cloudflare WARP, or any SOCKS5 or HTTP proxy <span class="tag trusted">free with WARP</span></h3>
+          <p>Install the free WARP app, run <code>warp-cli mode proxy</code> and <code>warp-cli connect</code>, and add it as a SOCKS5 upstream on port 40000. Its location is chosen by Cloudflare, not by you. The same entry type works for a VPN provider's proxy or a company proxy, with optional user name and password.</p>
+          <details><summary>Config</summary><pre data-copy><code>[[upstream]]
+name = "warp"
+kind = "socks5"
+location = "WARP"
+addr = "127.0.0.1:40000"</code></pre></details>
+        </div></div>
+
+        <div class="line" style="--c:var(--free)"><span class="swatch"></span><div>
+          <h3>Free public proxy lists <span class="tag risky">run by strangers</span></h3>
+          <p>No account and no server. Each candidate must fetch a real page through itself before it is used. Expect only a handful to work at any moment, and treat everything sent through them as public.</p>
+          <details><summary>Config</summary><pre data-copy><code>[[source]]
+name = "free-us"
+protocol = "socks5"
+location = "US"
+url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/US/data.txt"
+keep = 3</code></pre></details>
+        </div></div>
+
+        <div class="line" style="--c:var(--base)"><span class="swatch"></span><div>
+          <h3>Direct <span class="tag">no tunnel</span></h3>
+          <p>Connections leave from your own address. A last-resort fallback, and a quick way to prove the proxy itself works.</p>
+        </div></div>
+      </div>
+    </section>
+
+    <section id="locations">
+      <h2>Using it</h2>
+      <p>The proxy user name is the location. Anything is accepted as the password.</p>
+      <div class="scroll"><table>
+        <tr><th>Client sends</th><th>Result</th></tr>
+        <tr><td>no user name, or <code>auto</code></td><td>Default location if you set one, otherwise the best exit anywhere</td></tr>
+        <tr><td><code>de</code>, <code>loc-de</code>, <code>country-de</code></td><td>Only exits labelled <code>DE</code></td></tr>
+        <tr><td>a location nobody has</td><td>A clear refusal that lists the available locations. It never silently uses another country.</td></tr>
+      </table></div>
+      <h3>Set it up in your apps</h3>
+      <div class="scroll"><table>
+        <tr><th>App</th><th>Setting</th></tr>
+        <tr><td>curl</td><td><code>curl -x socks5h://de:x@127.0.0.1:1080 URL</code>. Use <code>socks5h</code> so DNS is resolved at the exit.</td></tr>
+        <tr><td>Firefox</td><td>Settings, Network Settings, Manual proxy. SOCKS host <code>127.0.0.1</code>, port <code>1080</code>, SOCKS v5, and tick <b>Proxy DNS when using SOCKS v5</b>.</td></tr>
+        <tr><td>Chrome and Edge</td><td>Start with <code>--proxy-server="socks5://127.0.0.1:1080"</code>.</td></tr>
+        <tr><td>git</td><td><code>git config --global http.proxy socks5h://127.0.0.1:1080</code></td></tr>
+        <tr><td>Port forward</td><td>Add a <code>[[map]]</code> entry, then connect to the local port, for example <code>ssh -p 2222 user@127.0.0.1</code>.</td></tr>
+      </table></div>
+      <p>On Windows PowerShell type <code>curl.exe</code>, because <code>curl</code> is an alias for another command there.</p>
+    </section>
+
+    <section id="download">
+      <h2>Download</h2>
+      <p>Each release has a binary for every system, built by GitHub Actions, with a checksum file. The archive contains the program, the licence, the README and an example config.</p>
+      <div class="dl">
+        <div class="dl-row"><strong>Windows</strong><span>Windows 10 and 11, 64-bit. File: <code>toonel-rs-…-windows-x86_64.zip</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the zip</a></div>
+        <div class="dl-row"><strong>macOS</strong><span>Apple Silicon (<code>macos-arm64</code>) and Intel (<code>macos-x86_64</code>), as <code>.tar.gz</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the archive</a></div>
+        <div class="dl-row"><strong>Linux</strong><span>64-bit, statically linked, runs on any distribution. File: <code>toonel-rs-…-linux-x86_64.tar.gz</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the archive</a></div>
+      </div>
+      <div class="callout">
+        <p><b>The binaries are not code-signed.</b> Windows SmartScreen may show an unrecognised app: choose More info, then Run anyway. On macOS run <code>xattr -d com.apple.quarantine ./toonel-rs</code> once. If you prefer not to trust a download, build it yourself in a few minutes.</p>
+      </div>
+      <p>After extracting: copy <code>config.example.toml</code> to <code>toonel.toml</code>, run <code>toonel-rs check -c toonel.toml --wait 60</code> to see which exits work, then <code>toonel-rs run -c toonel.toml</code>.</p>
+    </section>
+
+    <section id="source">
+      <h2>Run from source</h2>
+      <p>You need Rust and a C linker. There is nothing else to download, because the project has no dependencies. Pick your system:</p>
+      <div class="tabs" role="tablist" aria-label="Operating system">
+        <button role="tab" id="t-win" aria-controls="p-win" aria-selected="true" type="button">Windows</button>
+        <button role="tab" id="t-mac" aria-controls="p-mac" aria-selected="false" type="button" tabindex="-1">macOS</button>
+        <button role="tab" id="t-lin" aria-controls="p-lin" aria-selected="false" type="button" tabindex="-1">Linux</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="p-win" aria-labelledby="t-win">
+        <ol class="steps">
+          <li><h3>Install Rust</h3><p>Download <b>rustup-init.exe</b> from <a href="https://rustup.rs">rustup.rs</a>, run it and accept the defaults.</p></li>
+          <li><h3>Install the C++ build tools</h3><p>Install <a href="https://visualstudio.microsoft.com/visual-cpp-build-tools/">Build Tools for Visual Studio</a> and tick <b>Desktop development with C++</b>. Then close every terminal and open a new one. Visual Studio Code is not enough. Skipping this gives <code>linker link.exe not found</code>.</p></li>
+          <li><h3>Get the code</h3><pre data-copy><code>git clone https://github.com/nissay87/toonel-rs.git
+cd toonel-rs</code></pre><p>No Git? Use <b>Code, Download ZIP</b> on GitHub and extract it.</p></li>
+          <li><h3>Build</h3><pre data-copy><code>cargo build --release</code></pre></li>
+          <li><h3>Check and run</h3><pre data-copy><code>copy config.example.toml toonel.toml
+.\target\release\toonel-rs.exe check -c toonel.toml --wait 60
+.\target\release\toonel-rs.exe run -c toonel.toml</code></pre></li>
+        </ol>
+        <p class="muted">Optional extras: <b>tor.exe</b> from the Tor Expert Bundle for Tor exits, the <b>OpenSSH Client</b> optional feature for SSH exits, the free Cloudflare WARP app. <code>curl.exe</code> for free lists is already in Windows 10 and 11.</p>
+      </div>
+
+      <div class="panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac" hidden>
+        <ol class="steps">
+          <li><h3>Install the command line tools</h3><pre data-copy><code>xcode-select --install</code></pre></li>
+          <li><h3>Install Rust</h3><pre data-copy><code>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source "$HOME/.cargo/env"</code></pre></li>
+          <li><h3>Get the code</h3><pre data-copy><code>git clone https://github.com/nissay87/toonel-rs.git
+cd toonel-rs</code></pre></li>
+          <li><h3>Build</h3><pre data-copy><code>cargo build --release</code></pre></li>
+          <li><h3>Check and run</h3><pre data-copy><code>cp config.example.toml toonel.toml
+./target/release/toonel-rs check -c toonel.toml --wait 60
+./target/release/toonel-rs run -c toonel.toml</code></pre></li>
+        </ol>
+        <p class="muted">Optional extras: <code>brew install tor</code> for Tor exits. SSH and curl are already included.</p>
+      </div>
+
+      <div class="panel" role="tabpanel" id="p-lin" aria-labelledby="t-lin" hidden>
+        <ol class="steps">
+          <li><h3>Install a C toolchain, Git and curl</h3><pre data-copy><code># Debian and Ubuntu
+sudo apt install build-essential git curl
+# Fedora
+sudo dnf install gcc git curl
+# Arch
+sudo pacman -S base-devel git curl</code></pre></li>
+          <li><h3>Install Rust with rustup</h3><p>Use rustup, not the distribution package, which is often older than the required 1.74.</p><pre data-copy><code>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source "$HOME/.cargo/env"</code></pre></li>
+          <li><h3>Get the code</h3><pre data-copy><code>git clone https://github.com/nissay87/toonel-rs.git
+cd toonel-rs</code></pre></li>
+          <li><h3>Build</h3><pre data-copy><code>cargo build --release</code></pre></li>
+          <li><h3>Check and run</h3><pre data-copy><code>cp config.example.toml toonel.toml
+./target/release/toonel-rs check -c toonel.toml --wait 60
+./target/release/toonel-rs run -c toonel.toml</code></pre></li>
+        </ol>
+        <p class="muted">Optional extras: <code>sudo apt install tor openssh-client</code>. If you install Tor this way, you can leave the system service off, because toonel-rs starts its own copy.</p>
+      </div>
+
+      <p>You can also run <code>cargo test --release</code> first. It runs 15 tests and needs no internet. To update later, run <code>git pull</code> and build again.</p>
+    </section>
+
+    <section id="config">
+      <h2>Configuration</h2>
+      <p>One small file, <code>toonel.toml</code>. Unknown keys are errors with a line number, so typos are caught. The example config enables two free proxy lists, so it can work with nothing else installed.</p>
+      <pre data-copy><code>[general]
+listen = "127.0.0.1:1080"   # SOCKS5 and HTTP proxy
+web = "127.0.0.1:7999"      # status page, "off" to disable
+strategy = "fastest"        # fastest, round-robin or failover
+# location = "DE"           # default exit country
+
+[[upstream]]
+name = "warp"
+kind = "socks5"
+location = "WARP"
+addr = "127.0.0.1:40000"
+
+[[source]]
+name = "free-mix"
+protocol = "socks5"
+location = "MIX"
+url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt"
+keep = 5</code></pre>
+      <h3>Commands</h3>
+      <div class="scroll"><table>
+        <tr><th>Command</th><th>What it does</th></tr>
+        <tr><td><code>toonel-rs run -c toonel.toml</code></td><td>Starts the proxy. Add <code>-v</code> for a debug log.</td></tr>
+        <tr><td><code>toonel-rs check -c toonel.toml --wait 60</code></td><td>Probes every exit and prints a table of what works, with the reason for each failure.</td></tr>
+        <tr><td><code>toonel-rs example</code></td><td>Prints the commented example config.</td></tr>
+        <tr><td><code>toonel-rs --version</code></td><td>Prints the version.</td></tr>
+      </table></div>
+      <p>Every key, with its default and valid range, is in the <a href="https://github.com/nissay87/toonel-rs#configuration-reference">configuration reference</a>. The <a href="https://github.com/nissay87/toonel-rs#source-code-tour">source code tour</a> explains each file.</p>
+    </section>
+
+    <section id="trouble">
+      <h2>Troubleshooting</h2>
+      <p>The most common problems, with the fix. The full list is in the <a href="https://github.com/nissay87/toonel-rs#troubleshooting">README</a>.</p>
+
+      <details class="q"><summary><code>error: linker `link.exe` not found</code> on Windows</summary>
+        <p>Rust is installed but Microsoft's C++ linker is not. Install Build Tools for Visual Studio with <b>Desktop development with C++</b>, close every terminal, open a new one and build again.</p></details>
+      <details class="q"><summary><code>'cargo' is not recognized</code></summary>
+        <p>The terminal was opened before Rust was installed. Close it and open a new one. On macOS and Linux run <code>source "$HOME/.cargo/env"</code>.</p></details>
+      <details class="q"><summary><code>error: cannot read toonel.toml</code>, or <code>stream did not contain valid UTF-8</code></summary>
+        <p>The file is not in the current folder, or it was saved as UTF-16, which happens with <code>toonel-rs example &gt; toonel.toml</code> in Windows PowerShell 5.1. Use <code>copy config.example.toml toonel.toml</code> or save the file as UTF-8.</p></details>
+      <details class="q"><summary><code>line 12: unknown key 'xyz' in [upstream]</code></summary>
+        <p>A typo or an unsupported key in the config. The line number points at it. Windows paths need doubled backslashes inside quotes, for example <code>"C:\\tools\\tor.exe"</code>.</p></details>
+      <details class="q"><summary><code>cannot bind proxy on 127.0.0.1:1080</code></summary>
+        <p>Another program, or a second copy of toonel-rs, uses that port. Stop it, or change <code>listen</code> and <code>web</code>. On Windows, error 10013 means the port is reserved: choose a higher one such as 10800.</p></details>
+      <details class="q"><summary><code>cannot start Tor process: No such file or directory</code></summary>
+        <p>Tor is not installed or not on your PATH. Install it, or set <code>bin = "C:\\path\\to\\tor.exe"</code> in that upstream, or delete the Tor blocks.</p></details>
+      <details class="q"><summary>SSH upstream never comes up, or <code>Permission denied (publickey)</code></summary>
+        <p>toonel-rs never asks for a password. Test <code>ssh user@host</code> by hand first, use key login, and make sure the server allows TCP forwarding.</p></details>
+      <details class="q"><summary><code>download failed for … curl: (22) … 404</code> or <code>403</code></summary>
+        <p>404 means the list address does not exist, for example a country list that is not published. 403 means your network blocks that host. Open the address in a browser, try another list, or save a list yourself and use <code>file = "…"</code>.</p></details>
+      <details class="q"><summary><code>none of N tested proxies worked</code></summary>
+        <p>Normal for free lists. Most entries are dead, and some fail verification on purpose. It retries every minute. Raise <code>max_candidates</code>, add a second list, or add a stable exit such as WARP or your own server.</p></details>
+      <details class="q"><summary><code>no working proxy for location 'US' yet</code></summary>
+        <p>The location exists but nothing there is ready: Tor is starting, SSH is connecting or the free search has not found a working proxy. Watch the status page and try again in a minute.</p></details>
+      <details class="q"><summary>The browser says the proxy server is refusing connections</summary>
+        <p>toonel-rs is not running, or the port differs. In Firefox choose SOCKS v5 and tick Proxy DNS. The proxy speaks SOCKS5 and HTTP, not SOCKS4.</p></details>
+      <details class="q"><summary>My real IP address still shows up</summary>
+        <p>Use <code>socks5h://</code> rather than <code>socks5://</code>, check that the app really uses the proxy (many ignore the system setting) and compare with <code>curl -x socks5h://127.0.0.1:1080 https://ifconfig.me</code>.</p></details>
+      <details class="q"><summary>Windows SmartScreen, a firewall prompt or macOS Gatekeeper blocks it</summary>
+        <p>The binaries are not code-signed. SmartScreen: More info, then Run anyway. Firewall: allow private networks only, because the proxy listens on loopback. macOS: <code>xattr -d com.apple.quarantine ./toonel-rs</code>.</p></details>
+    </section>
+
+    <section id="safety">
+      <h2>Safety and honest limits</h2>
+      <div class="callout">
+        <p><b>Free public proxies are run by strangers.</b> They can read and change anything that is not protected by HTTPS, and a proxy that passes verification can still be dishonest. Use them for casual browsing. Do not log in, pay or send secrets through them.</p>
+      </div>
+      <ul>
+        <li>The local proxy has <b>no password</b> and listens on loopback. If you change <code>listen</code> to another interface, anyone who can reach it can use your tunnels. The program warns you.</li>
+        <li><b>TCP only.</b> There is no UDP, so no QUIC and no UDP-based apps through the tunnel.</li>
+        <li>Your own Tor, SSH and WARP exits are always tried before free proxies.</li>
+        <li>A certificate warning while using a proxy means something is tampering with the connection. Do not click through it.</li>
+        <li>Linux is tested by the author. Windows and macOS are built and tested by CI on every push. Reports from real machines are welcome.</li>
+        <li>toonel-rs is an independent project. It is not affiliated with Toonel.net and reuses none of that program's code or protocol. Use it lawfully and follow the rules of the services you connect to.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>toonel-rs is free software under the <a href="https://github.com/nissay87/toonel-rs/blob/main/LICENSE">MIT licence</a>. Source, issues and releases are on <a href="https://github.com/nissay87/toonel-rs">GitHub</a>.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+
+  /* theme toggle: follows the system until the visitor chooses */
+  var btn = document.getElementById("theme");
+  function current() {
+    var t = root.getAttribute("data-theme");
+    if (t) return t;
+    return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  function label() { btn.textContent = current() === "dark" ? "Light theme" : "Dark theme"; }
+  btn.addEventListener("click", function () {
+    var next = current() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("toonel-theme", next); } catch (e) {}
+    label();
+  });
+  label();
+
+  /* copy buttons on code blocks */
+  document.querySelectorAll("pre[data-copy]").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var text = pre.querySelector("code").innerText;
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { b.textContent = "Select and copy"; });
+      } else {
+        var r = document.createRange(); r.selectNodeContents(pre.querySelector("code"));
+        var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Press Ctrl+C";
+      }
+    });
+    pre.appendChild(b);
+  });
+
+  /* country picker: builds the command and lights up matching stations */
+  var cmd = document.getElementById("cmd");
+  var picks = document.getElementById("picks");
+  picks.addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) return;
+    picks.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === t ? "true" : "false"); });
+    var loc = t.getAttribute("data-loc");
+    cmd.textContent = loc
+      ? "curl -x socks5h://" + loc + ":x@127.0.0.1:1080 https://ifconfig.me"
+      : "curl -x socks5h://127.0.0.1:1080 https://ifconfig.me";
+    document.querySelectorAll(".map .st[data-loc]").forEach(function (g) {
+      g.classList.toggle("on", !!loc && g.getAttribute("data-loc").toLowerCase() === loc);
+    });
+  });
+
+  /* tabs */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { select(t); });
+    t.addEventListener("keydown", function (e) {
+      var n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null;
+      if (n === null) return;
+      var nt = tabs[(n + tabs.length) % tabs.length]; select(nt); nt.focus(); e.preventDefault();
+    });
+  });
+  var ua = navigator.userAgent || "";
+  if (/Mac/.test(ua) && !/iPhone|iPad/.test(ua)) select(document.getElementById("t-mac"));
+  else if (/Linux/.test(ua) && !/Android/.test(ua)) select(document.getElementById("t-lin"));
+
+  /* "you are here" marker on the rail */
+  var links = {};
+  document.querySelectorAll(".rail a").forEach(function (a) { links[a.getAttribute("data-s")] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        Object.keys(links).forEach(function (k) { links[k].classList.remove("here"); links[k].removeAttribute("aria-current"); });
+        var a = links[en.target.id];
+        if (a) { a.classList.add("here"); a.setAttribute("aria-current", "location"); }
+      });
+    }, { rootMargin: "-35% 0px -60% 0px" });
+    document.querySelectorAll("main section").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

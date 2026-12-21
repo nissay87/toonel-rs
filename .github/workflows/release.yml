@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag like v0.1.0 to build binaries for Windows, macOS and Linux
+# and attach them to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64,   os: ubuntu-latest,  target: x86_64-unknown-linux-musl,  ext: tar.gz }
+          - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc,     ext: zip }
+          - { name: macos-arm64,    os: macos-latest,   target: aarch64-apple-darwin,       ext: tar.gz }
+          - { name: macos-x86_64,   os: macos-latest,   target: x86_64-apple-darwin,        ext: tar.gz }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Install musl tools (Linux static build)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Test
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --release --locked --target ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          NAME="toonel-rs-${VERSION}-${{ matrix.name }}"
+          mkdir "$NAME"
+          BIN=toonel-rs
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then BIN=toonel-rs.exe; fi
+          cp "target/${{ matrix.target }}/release/$BIN" "$NAME/"
+          cp README.md LICENSE config.example.toml "$NAME/"
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            7z a "$NAME.zip" "$NAME"
+          else
+            tar -czf "$NAME.tar.gz" "$NAME"
+          fi
+          echo "ASSET=$NAME.${{ matrix.ext }}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.ASSET }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

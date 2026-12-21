@@ -1,0 +1,7 @@
+/target
+# your own config may hold passwords: keep it out of git
+/toonel.toml
+*.local.toml
+*.log
+.DS_Store
+Thumbs.db

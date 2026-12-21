@@ -1,0 +1,29 @@
+[package]
+name = "toonel-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Multi-location tunnel/proxy client: local SOCKS5 + HTTP proxy that routes through Tor exits, SSH hops, SOCKS5/HTTP upstreams with health checks and failover"
+license = "MIT"
+rust-version = "1.74"
+repository = "https://github.com/nissay87/toonel-rs"
+homepage = "https://nissay87.github.io/toonel-rs/"
+readme = "README.md"
+keywords = ["proxy", "socks5", "tunnel", "tor", "privacy"]
+categories = ["command-line-utilities", "network-programming"]
+
+[lib]
+name = "toonel"
+path = "src/lib.rs"
+
+[[bin]]
+name = "toonel-rs"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

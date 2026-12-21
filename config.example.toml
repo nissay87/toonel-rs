@@ -1,0 +1,135 @@
+# toonel-rs example configuration.
+# Every [[upstream]] is one tunnel exit, tagged with a location. Delete what you
+# don't use. Run `toonel-rs check -c toonel.toml` to see which ones really work.
+
+[general]
+listen = "127.0.0.1:1080"      # SOCKS5 and HTTP proxy on the same port
+web = "127.0.0.1:7999"         # status UI; "off" disables it
+strategy = "fastest"           # fastest | failover | round-robin
+# location = "DE"              # default exit; omit for "any location"
+health_interval = 20           # seconds between health probes
+health_target = "1.1.1.1:443"  # probed *through* each upstream
+connect_timeout_ms = 8000
+max_connections = 1024
+
+# --- 0. FREE public proxy lists (no account, no server) ----------------------
+# The app downloads the list (via curl), TESTS every candidate by fetching a real
+# page through it, keeps the fastest `keep` working ones, and replaces any that
+# die. Shown as slots named <name>-1, <name>-2, ... with their real address on
+# the status page.
+# WARNING: these proxies are run by strangers. They can read and alter anything
+# that is not HTTPS. Don't log in to anything through them. They are also often
+# dead; expect only a handful to work at any time. Your own upstreams (below)
+# are always tried first; free ones are the fallback.
+#
+# The US list URL is a confirmed one. Other countries follow the same pattern but
+# I could not confirm each one: if a URL 404s the log will say "download failed".
+[[source]]
+name = "free-mix"
+protocol = "socks5"
+location = "MIX"                 # this list mixes countries
+url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt"
+keep = 5
+
+[[source]]
+name = "free-us"
+protocol = "socks5"
+location = "US"
+url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/US/data.txt"
+keep = 3
+
+# [[source]]
+# name = "free-de"
+# protocol = "socks5"
+# location = "DE"
+# url = "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/DE/data.txt"
+# keep = 3
+
+# Or use a list you saved yourself (one ip:port per line):
+# [[source]]
+# name = "mylist"
+# location = "NL"
+# file = "C:\\proxies\\nl.txt"
+
+# --- Cloudflare WARP (free, official) ---------------------------------------
+# Install the free "Cloudflare WARP" app, then in a terminal:
+#   warp-cli mode proxy
+#   warp-cli connect
+# (check Cloudflare's docs if your version differs). It listens on 127.0.0.1:40000.
+# This is a trusted, stable, free upstream, but its location is chosen by
+# Cloudflare (usually near you), not by you.
+# [[upstream]]
+# name = "warp"
+# kind = "socks5"
+# location = "WARP"
+# addr = "127.0.0.1:40000"
+
+# --- 1. Tor with a country-pinned exit (needs the tor binary; optional) ----
+# Needs the `tor` binary on PATH (apt install tor / brew install tor). toonel-rs
+# starts one private tor process per entry and restarts it if it dies.
+# No server of your own required. Countries with few exit relays may fail.
+# [[upstream]]
+# name = "tor-de"
+# kind = "tor"
+# location = "DE"
+
+# [[upstream]]
+# name = "tor-nl"
+# kind = "tor"
+# location = "NL"
+
+# [[upstream]]
+# name = "tor-us"
+# kind = "tor"
+# location = "US"
+
+# [[upstream]]
+# name = "tor-se"
+# kind = "tor"
+# location = "SE"
+
+# --- 2. SSH hop to a server you control (any cheap VPS) ---------------------
+# Starts `ssh -N -D` for you and keeps it alive. Uses your ssh keys/agent.
+# example.net is a placeholder: replace it with your own server.
+# [[upstream]]
+# name = "vps-fra"
+# kind = "ssh"
+# location = "DE"
+# host = "tunnel@fra.vps.example.net"
+# port = 22
+# identity = "~/.ssh/id_ed25519"
+
+# [[upstream]]
+# name = "vps-sgp"
+# kind = "ssh"
+# location = "SG"
+# host = "tunnel@sgp.vps.example.net"
+
+# --- 3. Any existing SOCKS5 or HTTP CONNECT proxy ---------------------------
+# e.g. Cloudflare WARP in proxy mode (warp-cli mode proxy) listens on 40000.
+# Its location is whatever Cloudflare picks, so tag it honestly.
+# [[upstream]]
+# name = "warp"
+# kind = "socks5"
+# location = "AUTO-WARP"   # any label you like (letters/digits/-)
+# addr = "127.0.0.1:40000"
+
+# [[upstream]]
+# name = "corp-proxy"
+# kind = "http"
+# location = "US"
+# addr = "proxy.example.net:3128"
+# username = "me"
+# password = "secret"
+
+# --- 4. Direct, as a last-resort fallback -----------------------------------
+# [[upstream]]
+# name = "direct"
+# kind = "direct"
+
+# --- Port mappings (Toonel's "local port;host;remote port") -----------------
+# Forward a local port to host:port, going out through an upstream.
+# [[map]]
+# local = 2222
+# target = "internal.example.net:22"
+# location = "DE"
