@@ -68,6 +68,11 @@ fn fake_socks_upstream() -> (SocketAddr, Arc<AtomicUsize>) {
                 };
                 let mut p = [0u8; 2];
                 c.read_exact(&mut p).unwrap();
+                // The proxy passes the *name* through unresolved (that is what we test), but the
+                // test servers listen on IPv4 only. On Windows "localhost" resolves to ::1 first and a
+                // refused IPv6 connect takes ~2 s, longer than the handshake timeout. Resolve it
+                // ourselves, like a real exit would.
+                let host = if host == "localhost" { "127.0.0.1".to_string() } else { host };
                 match TcpStream::connect((host.as_str(), u16::from_be_bytes(p))) {
                     Ok(t) => {
                         h.fetch_add(1, SeqCst);
