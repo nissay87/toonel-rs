@@ -12,7 +12,7 @@
 [![Release](https://img.shields.io/github/v/release/nissay87/toonel-rs?display_name=tag&sort=semver)](https://github.com/nissay87/toonel-rs/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
 ![Rust 1.74+](https://img.shields.io/badge/rust-1.74%2B-dea584?logo=rust&logoColor=white)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5b6878)
+![Platforms](https://img.shields.io/badge/prebuilt%20binaries-Windows%20%7C%20Linux-5b6878)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 
 **[Website](https://nissay87.github.io/toonel-rs/)** &nbsp;|&nbsp;
@@ -75,16 +75,14 @@ the dead backend with exits that exist today.
 
 ## Install a ready-made binary
 
-Every tagged release has binaries for all three systems, built by [GitHub Actions](.github/workflows/release.yml):
+Every tagged release has binaries for Windows and Linux, built by [GitHub Actions](.github/workflows/release.yml):
 
 | System | File on the [Releases page](https://github.com/nissay87/toonel-rs/releases/latest) |
 |---|---|
 | Windows 10/11 (64-bit) | `toonel-rs-<version>-windows-x86_64.zip` |
-| macOS, Apple Silicon | `toonel-rs-<version>-macos-arm64.tar.gz` |
-| macOS, Intel | `toonel-rs-<version>-macos-x86_64.tar.gz` |
 | Linux (64-bit, static, runs on any distribution) | `toonel-rs-<version>-linux-x86_64.tar.gz` |
 
-Each archive contains the program, this README, the licence and `config.example.toml`. A `SHA256SUMS.txt` file is attached to the release so you can check your download.
+There is no prebuilt macOS binary; on a Mac, [run it from source](#run-from-source) (it uses only the standard library). Each archive contains the program, this README, the licence and `config.example.toml`. A `SHA256SUMS.txt` file is attached to the release so you can check your download.
 
 <details>
 <summary><b>Windows</b></summary>
@@ -98,19 +96,6 @@ Each archive contains the program, this README, the licence and `config.example.
    ```
 3. If Windows SmartScreen says the app is unrecognised, choose **More info**, then **Run anyway**. The program is not code-signed. If you do not trust the download, [build it from source](#run-from-source).
 4. If Windows Defender Firewall asks, allow **private networks** only. The proxy listens on loopback and does not need inbound access.
-</details>
-
-<details>
-<summary><b>macOS</b></summary>
-
-```sh
-tar -xzf toonel-rs-*-macos-*.tar.gz
-cd toonel-rs-*-macos-*/
-xattr -d com.apple.quarantine ./toonel-rs     # the binary is not notarised; this removes the download flag
-cp config.example.toml toonel.toml
-./toonel-rs check -c toonel.toml --wait 60
-./toonel-rs run -c toonel.toml
-```
 </details>
 
 <details>
@@ -659,12 +644,6 @@ SmartScreen warn about unknown programs. If that worries you, build from source 
 </details>
 
 <details>
-<summary>macOS: "cannot be opened because the developer cannot be verified"</summary>
-
-Run `xattr -d com.apple.quarantine ./toonel-rs`, or right-click the file in Finder and choose **Open** once.
-</details>
-
-<details>
 <summary>Linux: <code>Permission denied</code> or <code>GLIBC_2.xx not found</code></summary>
 
 `chmod +x ./toonel-rs`. The release binary for Linux is statically linked and does not need a particular glibc. If you built it elsewhere and copied it to an older system, build there instead.
@@ -784,14 +763,14 @@ If your problem is not here, [open an issue](https://github.com/nissay87/toonel-
 - **No encryption on the local hop** between your application and toonel-rs (it is loopback). Encryption on the far hop depends on the exit: SSH and Tor encrypt, a free proxy does not.
 - **IPv4 only** for entries in free lists. Upstream addresses of other kinds may be hostnames.
 - **No hot reload.** Restart after editing the config.
-- Tested on Linux by the author. Windows and macOS builds are produced and tested by CI on every push; real-world reports are welcome.
+- Tested on Linux by the author. Windows and Linux builds are produced and tested by CI on every push. The code should build on macOS from source, but that is not tested; reports are welcome.
 - Use it lawfully and respect the rules of the networks and services you connect to.
 
 See also [SECURITY.md](SECURITY.md).
 
 ## Roadmap ideas
 
-These are ideas, not promises: SOCKS5 `UDP ASSOCIATE`, per-domain routing rules, config reload on file change, a tray icon, an optional password for the local proxy, SOCKS4 and `https://` upstreams, IPv6 list entries, signed Windows and macOS binaries.
+These are ideas, not promises: SOCKS5 `UDP ASSOCIATE`, per-domain routing rules, config reload on file change, a tray icon, an optional password for the local proxy, SOCKS4 and `https://` upstreams, IPv6 list entries, signed Windows binaries, prebuilt macOS binaries.
 
 ## Contributing
 

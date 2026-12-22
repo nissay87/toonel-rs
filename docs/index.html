@@ -297,7 +297,7 @@ footer p { max-width: 80ch; }
         <div><dt>A status page that shows the truth</dt><dd>Every upstream with its real destination address, latency, traffic and last error, at <code>http://127.0.0.1:7999/</code>. The same data is available as JSON.</dd></div>
         <div><dt>Safe defaults</dt><dd>Listens on loopback only and warns if you change that. DNS is resolved at the exit. The status page refuses foreign Host headers and cross-site form posts.</dd></div>
         <div><dt>No dependencies</dt><dd>Only the Rust standard library, about 2,300 lines of code. It builds in under a minute and the whole source is readable in an afternoon.</dd></div>
-        <div><dt>Windows, macOS and Linux</dt><dd>Release binaries for all three are built by GitHub Actions. You can also build from source with three commands.</dd></div>
+        <div><dt>Windows and Linux</dt><dd>Release binaries for both are built by GitHub Actions. On macOS, or anywhere else, build from source with three commands.</dd></div>
         <div><dt>Tested</dt><dd>Unit tests plus end-to-end tests that run the real proxy against fake SOCKS5 locations. They need no internet, Tor or SSH.</dd></div>
       </dl>
     </section>
@@ -378,14 +378,13 @@ keep = 3</code></pre></details>
 
     <section id="download">
       <h2>Download</h2>
-      <p>Each release has a binary for every system, built by GitHub Actions, with a checksum file. The archive contains the program, the licence, the README and an example config.</p>
+      <p>Each release has a binary for Windows and Linux, built by GitHub Actions, with a checksum file. The archive contains the program, the licence, the README and an example config.</p>
       <div class="dl">
         <div class="dl-row"><strong>Windows</strong><span>Windows 10 and 11, 64-bit. File: <code>toonel-rs-…-windows-x86_64.zip</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the zip</a></div>
-        <div class="dl-row"><strong>macOS</strong><span>Apple Silicon (<code>macos-arm64</code>) and Intel (<code>macos-x86_64</code>), as <code>.tar.gz</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the archive</a></div>
         <div class="dl-row"><strong>Linux</strong><span>64-bit, statically linked, runs on any distribution. File: <code>toonel-rs-…-linux-x86_64.tar.gz</code></span><a class="btn ghost" href="https://github.com/nissay87/toonel-rs/releases/latest">Get the archive</a></div>
       </div>
       <div class="callout">
-        <p><b>The binaries are not code-signed.</b> Windows SmartScreen may show an unrecognised app: choose More info, then Run anyway. On macOS run <code>xattr -d com.apple.quarantine ./toonel-rs</code> once. If you prefer not to trust a download, build it yourself in a few minutes.</p>
+        <p><b>The binaries are not code-signed.</b> Windows SmartScreen may show an unrecognised app: choose More info, then Run anyway. There is no prebuilt macOS binary: on a Mac, build from source below. If you prefer not to trust a download, build it yourself in a few minutes.</p>
       </div>
       <p>After extracting: copy <code>config.example.toml</code> to <code>toonel.toml</code>, run <code>toonel-rs check -c toonel.toml --wait 60</code> to see which exits work, then <code>toonel-rs run -c toonel.toml</code>.</p>
     </section>
@@ -511,8 +510,8 @@ keep = 5</code></pre>
         <p>toonel-rs is not running, or the port differs. In Firefox choose SOCKS v5 and tick Proxy DNS. The proxy speaks SOCKS5 and HTTP, not SOCKS4.</p></details>
       <details class="q"><summary>My real IP address still shows up</summary>
         <p>Use <code>socks5h://</code> rather than <code>socks5://</code>, check that the app really uses the proxy (many ignore the system setting) and compare with <code>curl -x socks5h://127.0.0.1:1080 https://ifconfig.me</code>.</p></details>
-      <details class="q"><summary>Windows SmartScreen, a firewall prompt or macOS Gatekeeper blocks it</summary>
-        <p>The binaries are not code-signed. SmartScreen: More info, then Run anyway. Firewall: allow private networks only, because the proxy listens on loopback. macOS: <code>xattr -d com.apple.quarantine ./toonel-rs</code>.</p></details>
+      <details class="q"><summary>Windows SmartScreen, or a firewall prompt blocks it</summary>
+        <p>The binaries are not code-signed. SmartScreen: More info, then Run anyway. Firewall: allow private networks only, because the proxy listens on loopback.</p></details>
     </section>
 
     <section id="safety">
@@ -525,7 +524,7 @@ keep = 5</code></pre>
         <li><b>TCP only.</b> There is no UDP, so no QUIC and no UDP-based apps through the tunnel.</li>
         <li>Your own Tor, SSH and WARP exits are always tried before free proxies.</li>
         <li>A certificate warning while using a proxy means something is tampering with the connection. Do not click through it.</li>
-        <li>Linux is tested by the author. Windows and macOS are built and tested by CI on every push. Reports from real machines are welcome.</li>
+        <li>Linux is tested by the author. Windows and Linux are built and tested by CI on every push; macOS should build from source but is untested. Reports from real machines are welcome.</li>
         <li>toonel-rs is an independent project. It is not affiliated with Toonel.net and reuses none of that program's code or protocol. Use it lawfully and follow the rules of the services you connect to.</li>
       </ul>
     </section>
