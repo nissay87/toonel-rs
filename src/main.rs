@@ -47,6 +47,7 @@ const HELP: &str = "\
 toonel-rs - multi-location tunnel client (local SOCKS5 + HTTP proxy)
 
 USAGE:
+  toonel-rs                                   (no arguments) start with defaults and open the control page
   toonel-rs run   [-c config.toml] [-v]       start the proxy
   toonel-rs check [-c config.toml] [--wait N] probe every upstream once and print a table
   toonel-rs example                           print a commented example config
@@ -61,7 +62,87 @@ fn arg_value(args: &[String], flag: &str) -> Option<String> {
 }
 
 fn load(args: &[String]) -> Result<Config, String> {
-    Config::load(&arg_value(args, "-c").unwrap_or_else(|| "toonel.toml".into()))
+    Config::load(&arg_value(args, "-c").unwrap_or_else(|| "toonel.toml".into())).map_err(|e| {
+        if arg_value(args, "-c").is_none() {
+            format!("{e}\n\nTip: start toonel-rs with no arguments (or double-click it). That creates toonel.toml next to the program and opens the control page.")
+        } else {
+            e
+        }
+    })
+}
+
+/// Start the proxy and run until Ctrl+C / window close. Shared by `run` and the double-click mode.
+fn serve(cfg: Config, open_ui: bool) -> ExitCode {
+    sig::install();
+    let h = match server::start(cfg) {
+        Ok(h) => h,
+        Err(e) => return fail(&e.to_string()),
+    };
+    if open_ui {
+        if let Some(w) = h.web_addr {
+            let ip = if w.ip().is_unspecified() { "127.0.0.1".to_string() } else { w.ip().to_string() };
+            let url = format!("http://{ip}:{}/", w.port());
+            println!("\nControl page: {url}  (opening it in your browser)");
+            println!("Proxy address: {}   (set this as SOCKS5 or HTTP proxy in your app)", h.proxy_addr);
+            println!("Keep this window open while you use the tunnel. Close it, or press Ctrl+C, to stop.\n");
+            open_browser(&url);
+        }
+    }
+    while !SIGNALLED.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    info!("shutting down, stopping child processes...");
+    h.stop();
+    ExitCode::SUCCESS
+}
+
+fn open_browser(url: &str) {
+    use std::process::{Command, Stdio};
+    #[cfg(windows)]
+    let r = Command::new("cmd").args(["/C", "start", "", url]).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    #[cfg(target_os = "macos")]
+    let r = Command::new("open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let r = Command::new("xdg-open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    if r.is_err() {
+        println!("Could not open a browser automatically. Open {url} yourself.");
+    }
+}
+
+/// No arguments (double-click): use toonel.toml next to the program, create it on first start,
+/// then run and open the control page.
+fn app_mode() -> ExitCode {
+    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| ".".into());
+    let path = dir.join("toonel.toml");
+    if !path.exists() {
+        match std::fs::write(&path, include_str!("../config.example.toml")) {
+            Ok(()) => println!("First start: created {} with free public proxy lists enabled.", path.display()),
+            Err(e) => return pause_fail(&format!("cannot create {}: {e}", path.display())),
+        }
+    }
+    println!("toonel-rs {} - using {}", env!("CARGO_PKG_VERSION"), path.display());
+    let cfg = match Config::load(&path.to_string_lossy()) {
+        Ok(c) => c,
+        Err(e) => return pause_fail(&e),
+    };
+    println!("Looking for working free proxies. The first ones usually appear within a minute.");
+    let code = serve(cfg, true);
+    if code != ExitCode::SUCCESS {
+        pause();
+    }
+    code
+}
+
+fn pause() {
+    println!("\nPress Enter to close this window.");
+    let mut s = String::new();
+    let _ = std::io::stdin().read_line(&mut s);
+}
+
+fn pause_fail(msg: &str) -> ExitCode {
+    eprintln!("error: {msg}");
+    pause();
+    ExitCode::FAILURE
 }
 
 fn main() -> ExitCode {
@@ -79,17 +160,7 @@ fn main() -> ExitCode {
                 Ok(c) => c,
                 Err(e) => return fail(&e),
             };
-            sig::install();
-            let h = match server::start(cfg) {
-                Ok(h) => h,
-                Err(e) => return fail(&e.to_string()),
-            };
-            while !SIGNALLED.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            info!("shutting down, stopping child processes...");
-            h.stop();
-            ExitCode::SUCCESS
+            serve(cfg, false)
         }
         Some("check") => {
             let cfg = match load(&args) {
@@ -140,6 +211,7 @@ fn main() -> ExitCode {
             println!("toonel-rs {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        None => app_mode(),
         _ => {
             print!("{HELP}");
             ExitCode::SUCCESS

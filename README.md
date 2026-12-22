@@ -73,6 +73,12 @@ the dead backend with exits that exist today.
 | **No dependencies** | Pure Rust standard library. Builds anywhere Rust builds, and the whole program is about 2,700 lines including tests. |
 | **Tested** | Unit tests plus end-to-end tests that run the real proxy against fake SOCKS5 "locations" on localhost. |
 
+## Double-click to start
+
+Run `toonel-rs.exe` (or `./toonel-rs` on Linux) with **no arguments**, or just double-click it. On first start it creates `toonel.toml` next to the program with the free proxy lists enabled, starts the proxy on `127.0.0.1:1080`, and opens the control page at `http://127.0.0.1:7999/` in your browser. The page shows your proxy address, lets you pick the exit country, and shows every exit live, in a dark or light theme. Keep the console window open while you use it; closing it stops the tunnel.
+
+toonel-rs is a background proxy with a browser-based control page, not a native desktop window. Building a native GUI would need extra libraries, and this project deliberately has none.
+
 ## Install a ready-made binary
 
 Every tagged release has binaries for Windows and Linux, built by [GitHub Actions](.github/workflows/release.yml):

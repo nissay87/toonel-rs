@@ -193,7 +193,8 @@ pub fn start(cfg: Config) -> io::Result<Handle> {
     if let (Some(l), Some(a)) = (web_l, web_addr) {
         wake.push(wake_addr(a));
         let (p, s, ac) = (pool.clone(), stop.clone(), Arc::new(AtomicUsize::new(0)));
-        let f = Arc::new(move |c: TcpStream| webui::handle(c, p.clone()));
+        let shown = display_proxy(proxy_addr);
+        let f = Arc::new(move |c: TcpStream| webui::handle(c, p.clone(), &shown));
         threads.push(thread::spawn(move || accept_loop(l, s, ac, 32, f)));
     }
     for (l, m) in map_ls {
@@ -216,4 +217,9 @@ pub fn start(cfg: Config) -> io::Result<Handle> {
         info!("status UI on http://{w}/");
     }
     Ok(Handle { proxy_addr, web_addr, map_addrs, pool, stop, threads, wake })
+}
+
+/// Address a person should type into their app: 0.0.0.0 / [::] mean "this machine".
+fn display_proxy(a: SocketAddr) -> String {
+    if a.ip().is_unspecified() { format!("127.0.0.1:{}", a.port()) } else { a.to_string() }
 }

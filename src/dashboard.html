@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>toonel-rs</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16202b;--mute:#5d6b7a;--line:#dfe4ea;--accent:#0b6bcb;--up:#1a7f37;--down:#cf222e;--wait:#9a6700}
+:root[data-theme=dark]{--bg:#0e141b;--card:#151d27;--ink:#e6edf3;--mute:#8b9aab;--line:#273341;--accent:#58a6ff;--up:#3fb950;--down:#f85149;--wait:#d29922}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{max-width:74rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+header{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;margin-bottom:1.25rem}
+h1{font-size:1.5rem;margin:0;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:.4rem;padding:.15rem .65rem;border:1px solid var(--line);border-radius:99px;font-size:.85rem;background:var(--card)}
+.dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--wait)}
+.dot.up{background:var(--up)}.dot.down{background:var(--down)}
+.sp{flex:1}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.4rem .75rem}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));margin-bottom:1.1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:1rem 1.1rem}
+.card h2{margin:0 0 .35rem;font-size:.85rem;font-weight:600;color:var(--mute)}
+.big{font-size:1.45rem;font-weight:600}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.tablewrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:.7rem}
+table{border-collapse:collapse;width:100%;min-width:52rem}
+th,td{padding:.55rem .8rem;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.8rem;color:var(--mute);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.err{white-space:normal;color:var(--mute);max-width:22rem;font-size:.85rem}
+.st{font-weight:600}.st.up{color:var(--up)}.st.down{color:var(--down)}.st.starting,.st.empty{color:var(--wait)}
+.free{font-size:.75rem;border:1px solid var(--wait);color:var(--wait);border-radius:.3rem;padding:0 .3rem;margin-left:.4rem}
+pre{margin:.4rem 0 0;padding:.7rem .85rem;background:var(--bg);border:1px solid var(--line);border-radius:.5rem;overflow-x:auto}
+.note{color:var(--mute);font-size:.85rem;margin-top:1rem}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>toonel-rs</h1>
+  <span class="pill"><span class="dot" id="dot"></span><span id="pilltext">connecting…</span></span>
+  <span class="sp"></span>
+  <button id="theme" type="button" aria-label="Switch dark or light theme">Theme</button>
+</header>
+
+<div class="grid">
+  <div class="card"><h2>Your proxy address</h2>
+    <div class="row"><code id="proxy">__PROXY__</code><button type="button" id="copy">Copy</button></div>
+    <div class="note" style="margin-top:.5rem">Set this as a SOCKS5 or HTTP proxy in your browser or app.</div></div>
+  <div class="card"><h2>Exit location</h2>
+    <div class="row"><select id="loc" aria-label="Exit location"></select></div>
+    <div class="note" style="margin-top:.5rem">Applies to connections that don't ask for a country themselves.</div></div>
+  <div class="card"><h2>Working exits</h2><div class="big" id="working">-</div><div class="note" id="uptime"></div></div>
+  <div class="card"><h2>Connections served</h2><div class="big" id="conns">-</div><div class="note" id="strategy"></div></div>
+</div>
+
+<div class="card" style="margin-bottom:1.1rem"><h2>Pick a country per app</h2>
+  Put the country code in the proxy username. The password can be anything.
+  <pre id="example"></pre></div>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Exit</th><th>Destination</th><th>Country</th><th>Type</th><th>State</th><th>Speed</th><th>Active</th><th>Total</th><th>Sent</th><th>Received</th><th>Last error</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table></div>
+<p class="note">Free public proxies are run by strangers and can read unencrypted traffic. Use HTTPS sites. Raw data: <a href="status.json">status.json</a>.</p>
+</div>
+<script>
+(function(){
+var root=document.documentElement,$=function(i){return document.getElementById(i)};
+var saved=null;try{saved=localStorage.getItem("toonel-theme")}catch(e){}
+function theme(t){root.setAttribute("data-theme",t);try{localStorage.setItem("toonel-theme",t)}catch(e){}}
+theme(saved||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));
+$("theme").onclick=function(){theme(root.getAttribute("data-theme")==="dark"?"light":"dark")};
+$("copy").onclick=function(){var t=$("proxy").textContent,b=this;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent="Copied"},function(){b.textContent="Select and copy"});
+  setTimeout(function(){b.textContent="Copy"},1500)};
+function bytes(n){var u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024;i++}return (i?n.toFixed(1):n)+" "+u[i]}
+function td(tr,text,cls){var c=document.createElement("td");c.textContent=text;if(cls)c.className=cls;tr.appendChild(c);return c}
+var locBusy=false;
+function render(d){
+  var up=d.upstreams.filter(function(u){return u.state==="up"}).length;
+  $("working").textContent=up+" of "+d.upstreams.length;
+  $("dot").className="dot "+(up>0?"up":"down");
+  $("pilltext").textContent=up>0?"Running":"No working exit yet";
+  var s=d.uptime_s;$("uptime").textContent="Running for "+(s>=3600?Math.floor(s/3600)+" h ":"")+Math.floor(s%3600/60)+" min "+(s%60)+" s";
+  $("conns").textContent=d.connections_total;$("strategy").textContent="Strategy: "+d.strategy.toLowerCase();
+  var sel=$("loc");
+  if(!locBusy&&document.activeElement!==sel){
+    var want=["auto"].concat(d.locations),have=Array.prototype.map.call(sel.options,function(o){return o.value});
+    if(want.join()!==have.join()){sel.textContent="";want.forEach(function(l){var o=document.createElement("option");o.value=l;o.textContent=l==="auto"?"Automatic (all countries)":l;sel.appendChild(o)})}
+    sel.value=d.default_location||"auto";
+  }
+  var cc=d.locations.filter(function(l){return l.length===2}),ex=(d.default_location&&d.default_location.length===2?d.default_location:(cc[0]||"de")).toLowerCase(),p=$("proxy").textContent;
+  $("example").textContent="curl -x socks5h://"+ex+":x@"+p+" https://example.com\n"+"curl -x http://"+ex+":x@"+p+" https://example.com";
+  var tb=$("rows");tb.textContent="";
+  d.upstreams.forEach(function(u){
+    var tr=document.createElement("tr"),n=td(tr,u.name);
+    if(u.free_public_proxy){var f=document.createElement("span");f.className="free";f.textContent="free";n.appendChild(f)}
+    td(tr,u.addr||"-");td(tr,u.location);td(tr,u.kind);td(tr,u.state,"st "+u.state);
+    td(tr,u.latency_ms>0?Math.round(u.latency_ms)+" ms":"-");td(tr,u.active);td(tr,u.total);
+    td(tr,bytes(u.bytes_up));td(tr,bytes(u.bytes_down));td(tr,u.last_error||"","err");tb.appendChild(tr)});
+}
+function poll(){fetch("status.json",{cache:"no-store"}).then(function(r){return r.json()}).then(render).catch(function(){
+  $("dot").className="dot down";$("pilltext").textContent="Lost connection to toonel-rs (is it still running?)"})}
+$("loc").onchange=function(){locBusy=true;
+  fetch("set",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"loc="+encodeURIComponent(this.value)})
+  .then(function(){locBusy=false;poll()},function(){locBusy=false})};
+poll();setInterval(poll,2000);
+})();
+</script>
+</body>
+</html>
